@@ -55,9 +55,11 @@
 | PyTorch | 2.9.1+cu126 (CUDA) — installed this session via resumable multi-stream installer |
 | GPU | RTX 4070 Laptop 8 GB, `cuda: True`, matmul sanity ✅ |
 | Test suite | **26/26 passed** (111 s) — includes CUDA MLP paths |
-| CPU latency (Stage0+C1–C3) | 194.0 ± 24.8 ms — within the preregistered <200 ms budget |
-| Full local benchmark (3 seeds × patch {4,8,16}) | ✅ all 4 tables + models + qualitative NPZ produced |
-| Benchmark AUROC | 1.000 across all bins incl. **0–1%** (deterministic separable task → machinery verified, not generalization) |
+| CPU latency (Stage0+C1–C3) | 194.0 ± 24.8 ms (quick) / 202.3 ± 25.5 ms (full) — Colab 20-run reference 148.5 ms |
+| Full local benchmark (3 seeds × patch {4,8,16}, n=360) | ✅ all 4 tables + models + qualitative NPZ produced |
+| Benchmark AUROC | **1.000 in every bin incl. 0–1%** (seed std 0.000) — deterministic separable task → machinery verified, not generalization |
+| 4-class triage (local) | **0.940 bal. acc. with sparsity vs 0.502 without** — sparsity features are decisive for triage (strong local H4 support) |
+| Table 4 robustness | all 20 conditions evaluated (JPEG QF 100/90/75/50, blur σ0.5/1/2, illumination, rotation 5/15/90°, sensor noise, 50% occlusion, Mondrian vs unconditional conformal) |
 
 ---
 
