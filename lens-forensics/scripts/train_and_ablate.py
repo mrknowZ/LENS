@@ -144,6 +144,43 @@ def _compute_traditional_splice_cue(c3_features: np.ndarray) -> float:
     return float(np.clip((top_mean - med_val) / 4.0, 0.0, 1.0))
 
 
+def _load_records_from_manifest(manifest_path: Path, path_prefix: str = "") -> List[SampleRecord]:
+    """Load records directly from a dataset manifest JSON (e.g. produced by colab_gpu_extract).
+
+    ``path_prefix`` remaps the Colab ``/content/drive/MyDrive`` prefix to a local
+    mount (e.g. ``G:\\My Drive`` when Google Drive for Desktop is installed).
+    """
+    if not manifest_path.exists():
+        raise FileNotFoundError(f"--manifest not found: {manifest_path}")
+    raw = json.loads(manifest_path.read_text())
+    if not raw:
+        raise RuntimeError(f"Manifest is empty: {manifest_path}")
+
+    def remap(p: Optional[str]) -> Optional[str]:
+        if p and path_prefix:
+            return p.replace("/content/drive/MyDrive", path_prefix).replace("/", "\\")
+        return p
+
+    records: List[SampleRecord] = []
+    for r in raw:
+        records.append(
+            SampleRecord(
+                sample_id=r["sample_id"],
+                source_image_id=r["source_image_id"],
+                image_path=remap(r.get("image_path")),
+                mask_path=remap(r.get("mask_path")),
+                label=int(r["label"]),
+                triage_class=r.get("triage_class", ""),
+                mask_area_ratio=float(r.get("mask_area_ratio", 0.0) or 0.0),
+                area_bin=r.get("area_bin", "none"),
+                generator=r.get("generator", ""),
+                dataset_name=r.get("dataset_name", ""),
+                split=r.get("split"),
+            )
+        )
+    return records
+
+
 def _load_records_from_dataset_dir(dataset_dir: Path) -> List[SampleRecord]:
     """Load real dataset records from controlled_edits, autosplice, and/or cocoglide."""
     if not dataset_dir.exists():
@@ -2399,7 +2436,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         else (200 if args.quick else cfg.get("evaluation", {}).get("bootstrap_resamples", 1000))
     )
 
-    if args.dataset_dir is not None and not args.run_local_benchmark:
+    if args.manifest is not None and not args.run_local_benchmark:
+        records = _load_records_from_manifest(args.manifest, path_prefix=args.path_prefix)
+    elif args.dataset_dir is not None and not args.run_local_benchmark:
         records = _load_records_from_dataset_dir(args.dataset_dir)
     else:
         n_sources = 24 if args.quick else int(args.n_sources)

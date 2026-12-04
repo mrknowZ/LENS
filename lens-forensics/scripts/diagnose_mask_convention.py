@@ -51,16 +51,49 @@ from lens.stage2_patch_scorer import build_patch_labels
 FEATURES_DIR = PROJECT_ROOT / "data" / "features"
 
 
-def records_from_manifest(manifest_path: Path) -> list:
+def align_mask_to_prepared(mask: np.ndarray, target_hw, patch_size: int = 8) -> np.ndarray:
+    """Center-pad-or-crop a 2D mask exactly like prepare_image_no_resample (pad with 0)."""
+    m = mask.astype(np.uint8)
+    th, tw = target_hw
+    h, w = m.shape[:2]
+    if h > th:
+        top = (h - th) // 2
+        m = m[top : top + th, :]
+    elif h < th:
+        pad_top = (th - h) // 2
+        pad_bot = th - h - pad_top
+        m = np.pad(m, ((pad_top, pad_bot), (0, 0)), mode="constant")
+    h, w = m.shape[:2]
+    if w > tw:
+        left = (w - tw) // 2
+        m = m[:, left : left + tw]
+    elif w < tw:
+        pad_left = (tw - w) // 2
+        pad_right = tw - w - pad_left
+        m = np.pad(m, ((0, 0), (pad_left, pad_right)), mode="constant")
+    pad_h = (patch_size - (m.shape[0] % patch_size)) % patch_size
+    pad_w = (patch_size - (m.shape[1] % patch_size)) % patch_size
+    if pad_h or pad_w:
+        m = np.pad(m, ((0, pad_h), (0, pad_w)), mode="constant")
+    return m
+
+
+def records_from_manifest(manifest_path: Path, path_prefix: str = "") -> list:
     raw = json.loads(manifest_path.read_text())
     recs = []
+
+    def remap(p):
+        if p and path_prefix:
+            return p.replace("/content/drive/MyDrive", path_prefix).replace("/", "\\")
+        return p
+
     for r in raw:
         recs.append(
             SampleRecord(
                 sample_id=r["sample_id"],
                 source_image_id=r["source_image_id"],
-                image_path=r.get("image_path"),
-                mask_path=r.get("mask_path"),
+                image_path=remap(r.get("image_path")),
+                mask_path=remap(r.get("mask_path")),
                 label=int(r["label"]),
                 triage_class=r.get("triage_class", ""),
                 mask_area_ratio=float(r.get("mask_area_ratio", 0.0) or 0.0),
@@ -102,6 +135,11 @@ def channel_extractors(jpeg_qf: float):
 def main() -> int:
     parser = argparse.ArgumentParser(description="Mask-convention + patch-separability diagnostics.")
     parser.add_argument("--manifest", type=Path, default=FEATURES_DIR / "dataset_manifest.json")
+    parser.add_argument(
+        "--path-prefix",
+        default="",
+        help="Replace the leading /content/drive/MyDrive with this local path (e.g. 'G:\\My Drive' on Windows).",
+    )
     parser.add_argument("--limit", type=int, default=60, help="Max edited records to evaluate.")
     parser.add_argument("--splits", nargs="+", default=["train", "cal", "test"])
     parser.add_argument("--patch-size", type=int, default=8)
@@ -109,7 +147,7 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
-    recs = records_from_manifest(args.manifest)
+    recs = records_from_manifest(args.manifest, path_prefix=args.path_prefix)
     edited = [
         r for r in recs
         if r.label == 1
@@ -130,7 +168,9 @@ def main() -> int:
     in_out = defaultdict(list)  # channel -> list[(mean_inside, mean_outside)]
     for rec in edited:
         img = prepare_image_no_resample(rec.load_image(), target_size=512, patch_size=args.patch_size)[0]
-        mask = rec.load_mask(shape=img.shape[:2])
+        mask = align_mask_to_prepared(
+            rec.load_mask(shape=rec.load_image().shape[:2]), img.shape[:2], args.patch_size
+        )
         inside = mask.astype(bool)
         if inside.all() or not inside.any():
             continue
@@ -141,7 +181,8 @@ def main() -> int:
             grid = mask_grid.reshape(gh, args.patch_size, gw, args.patch_size).mean(axis=(1, 3))
             sel_in, sel_out = grid >= 0.5, grid == 0.0
             if sel_in.any() and sel_out.any():
-                in_out["C4_min_vae_lpips"].append((float(c4_map[sel_in].mean()), float(c4_map[sel_out].mean())))
+                c4_grid = c4_map.reshape(gh, gw)
+                in_out["C4_min_vae_lpips"].append((float(c4_grid[sel_in].mean()), float(c4_grid[sel_out].mean())))
         c3 = extract_c3_noise(img, patch_size=args.patch_size)
         var_col = 0  # srm_2nd_hv_variance
         c3_grid = c3["features"][:, var_col].reshape(gh, gw)
@@ -180,7 +221,9 @@ def main() -> int:
     per_feature_scores: dict = defaultdict(lambda: ([], []))  # name -> (scores, labels)
     for rec in edited:
         img = prepare_image_no_resample(rec.load_image(), target_size=512, patch_size=args.patch_size)[0]
-        mask = rec.load_mask(shape=img.shape[:2])
+        mask = align_mask_to_prepared(
+            rec.load_mask(shape=rec.load_image().shape[:2]), img.shape[:2], args.patch_size
+        )
         labels = build_patch_labels(
             mask, patch_size=args.patch_size, boundary_ring_radius=args.ring_radius
         )

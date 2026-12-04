@@ -131,7 +131,10 @@ Trained L2-LogReg probes on the TRAIN split (480) → per-bin AUROC on TEST (159
 
 1. **C2 (JPEG blockiness) is anti-oriented on OpenSDID:** reals carry camera/JPEG microstructure; fakes' smooth SD regions *reduce* global JPEG-ness → a JPEG-ness detector ranks reals above fakes (C2 alone: 0.38). p2 dropped C2 — correct call.
 2. **TopK amplifies false-positive texture:** with weak cues, the top-α patch scores of *authentic* photos (textured regions) exceed those of fakes (smooth edits) → AUROC 0.18–0.31. Mean dilutes this to ≈chance (0.46). This is **not** "evidence dilution" — it is noise amplification by order statistics when the underlying cue is weak.
-3. **Mask-inversion hypothesis tested and effectively ruled out:** stored mask ratios for partial fakes are small (0.035–0.30), consistent with masks marking the *edit* region; a final empirical check is queued for Colab (`scripts/diagnose_mask_convention.py`).
+3. **Mask-inversion hypothesis tested and RULED OUT with real data** (`outputs_local/mask_convention_report.json`, 58 partial fakes, images streamed from the mounted Drive):
+   - Mask convention **correct** (mask = edited region): C4 VAE-LPIPS inside 0.05854 vs outside 0.05857 (P(inside<outside)=0.52); C3 SRM variance inside 0.00105 vs outside 0.00121 (edits are *smoother*, consistent with SD inpainting inside the mask); manifest partial-fake ratios are small (0.035–0.30).
+   - **Patch-level separability (210,429 patches, ring-excluded): every channel is real but INVERTED at patch level** — raw AUC: C1 0.425, C2 0.427, C3 0.423, C4 0.440 → **lower feature = edited patch** (flipped: 0.575 / 0.573 / 0.577 / 0.560). Mechanism: SD content lacks camera PRNU/JPEG microstructure, so edited patches are *smoother* on every cue. Any pipeline that feeds these features un-oriented into a high-dim fusion and then takes the *top* of the score distribution (TopK) will rank authentic photos above fakes — exactly the p1 failure.
+4. **C5 re-extraction locally** (`scripts/extract_c5_local.py`): DINOv2 ViT-B/14 on the RTX 4070 over the Drive-mounted 800-record set, reusing the Colab-fitted train-authentic reference stats (identical zero-leakage protocol) — repairs the corrupted cache and enables the full p2 channel set locally.
 
 ---
 
