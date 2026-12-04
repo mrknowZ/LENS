@@ -14,6 +14,22 @@ from typing import Optional, Tuple
 import urllib.request
 
 
+def _find_matching_torchvision_wheel(index_url: str, py_tag: str, tv_version: str) -> Tuple[str, Optional[str]]:
+    """Find the torchvision wheel matching a specific torch minor version."""
+    with urllib.request.urlopen(index_url, timeout=30) as resp:
+        html = resp.read().decode("utf-8", errors="ignore")
+    pattern = rf'href="([^"]*torchvision-{re.escape(tv_version)}[^"]*{re.escape(py_tag)}-{re.escape(py_tag)}-win_amd64\.whl[^"]*)"'
+    matches = re.findall(pattern, html)
+    if not matches:
+        raise RuntimeError(f"Could not find torchvision {tv_version} wheel for {py_tag} at {index_url}")
+    href = matches[-1]
+    if "#sha256=" in href:
+        url, sha = href.split("#sha256=", 1)
+    else:
+        url, sha = href, None
+    return url, sha
+
+
 def _find_latest_wheel(index_url: str, pkg_prefix: str, py_tag: str = "cp312") -> Tuple[str, Optional[str]]:
     with urllib.request.urlopen(index_url, timeout=30) as resp:
         html = resp.read().decode("utf-8", errors="ignore")
@@ -145,7 +161,15 @@ def main() -> int:
     tv_idx = f"https://download.pytorch.org/whl/{args.cuda_tag}/torchvision/"
 
     torch_url, torch_sha = _find_latest_wheel(torch_idx, "torch", py_tag=py_tag)
-    tv_url, tv_sha = _find_latest_wheel(tv_idx, "torchvision", py_tag=py_tag)
+
+    # torchvision must match the torch minor version: torch 2.X <-> torchvision 0.(X+15).
+    # Installing the newest torchvision against an older torch breaks its C++ ops
+    # ("operator torchvision::nms does not exist") and every transformers import.
+    tv_match = re.search(r"torch-(\d+)\.(\d+)\.(\d+)", torch_name)
+    if not tv_match:
+        raise RuntimeError(f"Could not parse torch version from wheel name: {torch_name}")
+    tv_version = f"0.{int(tv_match.group(2)) + 15}"
+    tv_url, tv_sha = _find_matching_torchvision_wheel(tv_idx, py_tag, tv_version)
 
     torch_name = torch_url.rsplit("/", 1)[-1].replace("%2B", "+")
     tv_name = tv_url.rsplit("/", 1)[-1].replace("%2B", "+")
