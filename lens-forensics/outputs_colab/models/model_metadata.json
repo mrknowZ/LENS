@@ -1,0 +1,21 @@
+{
+  "source": "train_and_ablate",
+  "seed": 42,
+  "patch_size": 8,
+  "model_type": "mlp",
+  "training_device": "cuda (Tesla T4)",
+  "scorer_backend": "pytorch_cuda_mlp",
+  "gpu_name": "Tesla T4",
+  "gpu_vram_gb": 14.56317138671875,
+  "tau": 0.35,
+  "topk_alpha": 0.05,
+  "min_component_area": 32,
+  "channels": [
+    "c1_npr",
+    "c2_frequency",
+    "c3_noise"
+  ],
+  "n_features": 93,
+  "c4_cache_used": true,
+  "c5_cache_used": true
+}

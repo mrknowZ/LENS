@@ -1,0 +1,6 @@
+# .agent/rules/forensics_standards.md
+1. HARDWARE SPLIT: Stages 0, 1 (C1-C3), 3, 4, 5, statistical tests, and the Streamlit/FastAPI demo MUST remain fast on CPU (<200ms/image for C1-C3). GPU-accelerated workloads (Stage 2 PyTorch MLP training, C4 SD-VAE, C5 DINOv2, AEROBLADE, NPR ResNet, TruFor, Frozen CLIP Probe, and synthetic SD-inpainting) automatically run on local CUDA GPU (`device: "auto"`, e.g. NVIDIA GeForce RTX 4070 Laptop 8 GB VRAM with fp16 & batch_size<=4) or Google Colab T4 via `notebooks/`, caching `.npz` feature tensors in `data/features/`.
+2. RESOLUTION INTEGRITY: Never resize forensic inputs to 224x224 before Stage 1. Process at native or 512x512 resolution.
+3. ZERO DATA LEAKAGE: Always split train/calibration/test sets by `source_image_id` so no base photograph appears across splits. Never tune thresholds or Top-k alpha on the test split.
+4. NO MOCK RESULTS: Never generate synthetic/placeholder accuracy numbers. Every metric must come from actual code execution with fixed seeds [42, 123, 2026].
+5. MANDATORY SANITY CHECKS: Include unit tests for patch tensor shapes, NaN safety on flat patches, and a no-op copy-paste control test verifying authentic-on-authentic pastes are classified as Unaltered.

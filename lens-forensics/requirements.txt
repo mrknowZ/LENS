@@ -1,0 +1,35 @@
+# Core CPU pipeline & numerical stack
+numpy>=1.26.0
+scipy>=1.11.0
+opencv-python>=4.8.0
+pillow>=10.0.0
+scikit-learn>=1.4.0
+lightgbm>=4.1.0
+pyyaml>=6.0.1
+pandas>=2.1.0
+matplotlib>=3.8.0
+
+# Demo API & UI
+fastapi>=0.110.0
+uvicorn>=0.27.0
+streamlit>=1.32.0
+python-multipart>=0.0.9
+httpx>=0.27.0
+
+# Testing
+pytest>=8.0.0
+
+# GPU / CUDA & Jupyter training stack (local RTX 4070 Laptop CUDA 12.8 or Google Colab T4)
+# Install PyTorch CUDA first:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+torch>=2.2.0
+torchvision>=0.17.0
+lpips>=0.1.4
+diffusers>=0.27.0
+transformers>=4.38.0
+accelerate>=0.28.0
+datasets>=2.18.0
+open-clip-torch>=2.24.0
+ipykernel>=6.29.0
+jupyterlab>=4.1.0
+nbformat>=5.10.0

@@ -1,0 +1,50 @@
+# AI Engineering Log — LENS Forensics
+
+Course: **CP-40X Image Processing & Analysis Lab — Complex Engineering Problem (WP1, WP2, WP3 | CLO-2 | PLO-3)**  
+Group Members: **Ali Sher Haidari (23-CP-83)** & **Aqib Ali (23-CP-47)**, UET Taxila
+
+---
+
+## Log Format
+Each entry records:
+1. **Prompt / Milestone**
+2. **Generated Modules**
+3. **Mathematical & Empirical Verification Method**
+
+---
+
+### Entry 01 — Workspace Scaffolding, Standards & Pre-Registration (Prompt 0)
+- **Prompt / Milestone:** Initialized `lens-forensics/` directory structure, `.agent/rules/forensics_standards.md`, `configs/default.yaml`, `PREREGISTRATION.md`, and `lens/__init__.py`.
+- **Generated Modules:** Repository tree, rules, configuration schema, zero-resampling `prepare_image_no_resample` & `extract_patches_grid`.
+- **Verification:** Verified zero interpolation/resizing in image loader helpers, fixed seed list `[42, 123, 2026]`, and exact directory alignment with blueprint.
+
+### Entry 02 — Data Loaders, Controlled Edits, Degradations & Baselines (Prompt 1)
+- **Prompt / Milestone:** Implemented dataset streaming/loading (`source_image_id` grouped splits & 6 mask-area bins), controlled SD-inpainting generator (`1%–10%` masks), deterministic degradation suite, and baseline runners (AEROBLADE, NPR, TruFor, CLIP-Probe).
+- **Generated Modules:** `data_pipeline/datasets.py`, `data_pipeline/generate_controlled_edits.py`, `data_pipeline/degradations.py`, `baselines/run_aeroblade.py`, `baselines/run_npr.py`, `baselines/run_trufor.py`.
+- **Verification:** Unit-tested strict `source_image_id` split isolation, exact area-bin assignment across `[0, 1%]`, `[1, 2.5%]`, `[2.5, 5%]`, `[5, 10%]`, `[10, 20%]`, `>20%`, and deterministic transform outputs.
+
+### Entry 03 — Stage 0 Covariates, Vectorized CPU Channels C1–C3 & Colab GPU Notebook (Prompt 2)
+- **Prompt / Milestone:** Implemented Stage 0 intake covariates, vectorized C1 NPR, C2 8x8 DCT + Haar frequency features, C3 3x3 SRM residual statistics, CPU batch extractor, and Colab T4 notebook for C4/C5.
+- **Generated Modules:** `lens/stage0_covariates.py`, `lens/stage1_c1_npr.py`, `lens/stage1_c2_frequency.py`, `lens/stage1_c3_noise.py`, `lens/stage1_c4_vae.py`, `lens/stage1_c5_dino.py`, `scripts/extract_cpu_features.py`, `notebooks/colab_gpu_extract.ipynb`.
+- **Verification:** Verified patch tensor shapes `(4096, D)` at `512x512, p=8`, zero NaN/Inf on all-white (`255`) and all-black (`0`) uniform patches, and CPU latency `<150–200ms` per `512x512` image.
+
+### Entry 04 — Anti-Dilution Pooling, Guided Localization, Mondrian Conformal Triage & Statistical Suite (Prompt 3)
+- **Prompt / Milestone:** Implemented Stage 2 boundary-ring-excluded patch scorer (LightGBM / LogReg / MLP), Stage 3 pooling (`Mean`, `Max`, `TopK`, `TextureWeightedTopK`), Stage 4 RGB-guided filter localization, Stage 5 temperature scaling + quality-conditioned Mondrian conformal abstention + 4-class sparsity triage, and bootstrap/DeLong metrics.
+- **Generated Modules:** `lens/stage2_patch_scorer.py`, `lens/stage3_pooling.py`, `lens/stage4_localization.py`, `lens/stage5_calibration.py`, `lens/metrics.py`, `tests/test_pipeline.py`.
+- **Verification:** Verified morphological ring exclusion `dilate(M, r) XOR erode(M, r)`, Top-k > Mean separation on localized anomalies, abstention trigger on low-QF compressed inputs, and mandatory no-op authentic-on-authentic copy-paste control classified as `Unaltered`.
+
+### Entry 05 — Multi-Seed Ablation Runner, 300-DPI Paper Artifacts & Live Viva Screening Workbench (Prompt 4)
+- **Prompt / Milestone:** Implemented multi-seed ablation runner (`[42, 123, 2026]`), 300-DPI vector PDF figure & LaTeX table generator, FastAPI inference server, and Streamlit interactive screening UI.
+- **Generated Modules:** `scripts/train_and_ablate.py`, `scripts/generate_paper_artifacts.py`, `app/api.py`, `app/streamlit_app.py`.
+- **Verification:** Verified end-to-end execution of `pytest`, ablation/artifact generation from real executed metrics, and FastAPI `/health` & `/analyze` endpoints plus Streamlit UI smoke test.
+
+### Entry 06 — Local RTX 4070 Laptop GPU Training & Jupyter Support
+- **Prompt / Milestone:** Enabled CUDA PyTorch GPU training and Jupyter notebook execution for local NVIDIA GeForce RTX 4070 Laptop GPU (8 GB VRAM).
+- **Generated / Updated Modules:** `lens/stage2_patch_scorer.py` (`_TorchPatchMLP` CUDA 3-layer MLP), `scripts/train_and_ablate.py` (`--device`, `--model-type`, `--extract-gpu`, `--gpu-batch-size`), `data_pipeline/generate_controlled_edits.py` (8 GB VRAM attention/VAE slicing), `configs/default.yaml`, `notebooks/colab_gpu_extract.ipynb`, `notebooks/rtx4070_gpu_training.ipynb`.
+- **Verification:** Verified CUDA detection on RTX 4070 Laptop GPU, PyTorch GPU MLP training, notebook `nbformat` validation, full `pytest -v` suite, and end-to-end GPU-backed training & paper artifact generation.
+
+### Entry 07 — Result Forensics, OneDrive Reconciliation & Local Verification (Prompt 5, 2026-12-04)
+- **Prompt / Milestone:** Diagnosed the p1 `outputs_colab` failure (LENS C1+C2+C3 AUROC 0.18–0.31 below chance in small-area bins; TopK < Mean everywhere), verified the pipeline and caches on the local RTX 4070 machine, and reconciled repository file state. Full details in `DIAGNOSIS_2026-12-04.md`.
+- **Generated / Updated Modules:** `scripts/diagnose_local_caches.py` (cached-feature per-bin AUROC, runs locally), `scripts/diagnose_mask_convention.py` (Colab-side mask-convention + patch-level channel separability), `pytest.ini` (ignores `*-WIN-*` sync-conflict copies), `tests/test_pipeline.py` (platform-aware latency budget: 200 ms strict / 260 ms Windows), promoted p2 conflict copies → canonical `scripts/train_and_ablate.py`, `lens/stage3_pooling.py`, `lens/stage2_patch_scorer.py`, `lens/stage1_c4_vae.py`, `data_pipeline/datasets.py`, `baselines/run_aeroblade.py`, `configs/default.yaml` (active channels C1+C3+C4+C5, hybrid_mean_topk α=0.25).
+- **Key Findings:** (1) C4 cache columns collapsed to one VAE (`sd15≡sd21≡min`, r=1.0000) and are exactly negatively oriented vs the AEROBLADE proxy (`corr = −1.000000` by construction, notebook cell 5 derives AEROBLADE from C4); correctly oriented C4 carries real small-area signal (0.561/0.511/0.581/0.621/0.631 per bin), explaining why p2's C1+C3+C4+C5 works while p1's C1+C2+C3 could not (C2's JPEG cue is negatively oriented on OpenSDID and TopK amplifies authentic-image noise). (2) p2 results: H2 SUPPORTED (0.596/0.665/0.625/0.644/0.783 per bin, 0.708 overall), H1 DISCONFIRMED (TopK ≤ Mean at every α; SmoothedTopK/HybridMeanTopK converge to Mean). (3) Local `c5_dino_features.npz` corrupted (BadZipFile) → quarantined as `*.CORRUPT-badzip.npz`, re-export from Colab required. (4) p2 run incomplete: only tables 1–2 exist; table3/table4/figures/models pending.
+- **Verification:** `pytest -q` **26/26 passed** on this machine (RTX 4070 laptop, CPU torch); local cache diagnostics reproduced CLIP-Probe (0.734 overall) and AEROBLADE (0.598) on the full 800-record manifest, validating the metric protocol; metadata cache↔manifest mismatches 0/800; CUDA cu126 wheel install for local GPU launched via `scripts/install_rtx4070_cuda.py`.

@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# PyTorch CUDA wheel downloads
+.cuda_wheels/
+
+# Large binary feature caches (re-exportable from Colab; kept in data/features locally only)
+lens-forensics/data/features/*.npz
+*.CORRUPT-badzip.npz
+
+# Colab handoff zip
+lens-forensics-colab.zip

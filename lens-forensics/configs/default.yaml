@@ -1,0 +1,56 @@
+# configs/default.yaml
+project:
+  name: "LENS-Forensics"
+  seeds: [42, 123, 2026]
+  image_size: 512
+  device: "auto"              # Resolves to "cuda" when NVIDIA GPU (e.g. RTX 4070) is available
+
+gpu:
+  batch_size: 4               # 8 GB VRAM-safe batch size for RTX 4070 Laptop / Colab T4
+  fp16: true
+  mlp_epochs: 60
+  mlp_batch_size: 1024
+  mlp_lr: 0.001
+
+stage0_covariates:
+  min_jpeg_qf: 40
+  min_laplacian_var: 15.0
+
+stage1_channels:
+  patch_size: 8               # Ablate across [4, 8, 16]
+  enabled_cpu: ["c1_npr", "c2_frequency", "c3_noise"]
+  enabled_gpu: ["c4_vae", "c5_dino"]
+  active_gpu_channels: ["c1", "c3", "c4", "c5"]
+  vae_models: ["stabilityai/sd-vae-ft-mse", "sd2-community/stable-diffusion-2-1-base"]
+
+stage2_scorer:
+  model_type: "lightgbm"      # Options: lightgbm, logreg, mlp
+  boundary_ring_radius: 8     # Pixels excluded around mask border; ablate [0, 4, 8, 16]
+  per_image_balanced_sampling: true
+  mlp_dropout: 0.2
+  mlp_weight_decay: 0.0005
+
+stage3_pooling:
+  method: "hybrid_mean_topk"  # Options: mean, max, topk, texture_weighted_topk, smoothed_topk, hybrid_mean_topk
+  topk_alpha: 0.25            # Fraction of patches pooled; ablate [0.01, 0.05, 0.10, 0.25]
+  blur_ksize: 3
+  mean_weight: 0.5
+
+stage4_localization:
+  guided_filter_radius: 8
+  guided_filter_eps: 0.01
+  min_component_area: 32
+
+stage5_calibration:
+  conformal_alpha: 0.05       # Target 95% empirical coverage
+  qf_bins: [0, 60, 80, 101]
+
+evaluation:
+  area_bins:
+    - [0.00, 0.01]            # 0-1%
+    - [0.01, 0.025]           # 1-2.5%
+    - [0.025, 0.05]           # 2.5-5%
+    - [0.05, 0.10]            # 5-10%
+    - [0.10, 0.20]            # 10-20%
+    - [0.20, 1.00]            # >20%
+  bootstrap_resamples: 1000
