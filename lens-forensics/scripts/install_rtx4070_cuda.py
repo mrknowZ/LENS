@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from typing import Optional, Tuple
 import urllib.request
 
@@ -65,18 +66,34 @@ def _download_range_resumable(
         idx, start, end = item
         expected = end - start + 1
         part_path = part_dir / f"part_{idx:03d}.bin"
-        existing = part_path.stat().st_size if part_path.exists() else 0
-        if existing >= expected:
-            return
-        cur_start = start + existing
-        mode = "ab" if existing > 0 else "wb"
-        part_req = urllib.request.Request(url, headers={"Range": f"bytes={cur_start}-{end}"})
-        with urllib.request.urlopen(part_req, timeout=60) as resp, part_path.open(mode) as out_fh:
-            while True:
-                buf = resp.read(256 * 1024)
-                if not buf:
-                    break
-                out_fh.write(buf)
+        max_retries = 10
+        for attempt in range(max_retries):
+            existing = part_path.stat().st_size if part_path.exists() else 0
+            if existing >= expected:
+                return
+            cur_start = start + existing
+            mode = "ab" if existing > 0 else "wb"
+            part_req = urllib.request.Request(url, headers={"Range": f"bytes={cur_start}-{end}"})
+            try:
+                with urllib.request.urlopen(part_req, timeout=60) as resp, part_path.open(mode) as out_fh:
+                    while True:
+                        buf = resp.read(256 * 1024)
+                        if not buf:
+                            break
+                        out_fh.write(buf)
+                return
+            except (TimeoutError, OSError) as exc:
+                # Chunks already received before the drop are on disk; the Range
+                # request on the next attempt resumes from part_path size.
+                if attempt == max_retries - 1:
+                    raise
+                wait_s = min(2 * (attempt + 1), 15)
+                print(
+                    f"  [retry {attempt + 1}/{max_retries}] part {idx:03d} after "
+                    f"{existing / (1024 ** 2):.0f} MB: {exc}; resuming in {wait_s}s...",
+                    flush=True,
+                )
+                time.sleep(wait_s)
 
     with ThreadPoolExecutor(max_workers=len(ranges)) as pool:
         list(pool.map(_fetch_part, ranges))

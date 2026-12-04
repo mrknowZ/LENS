@@ -462,7 +462,13 @@ class FrozenCLIPProbe:
         test_sids = [r.sample_id for r in records]
         eval_emb = embeddings
         if eval_emb is None and cache_path is not None and Path(cache_path).exists():
-            eval_emb, _, _ = self.load_embeddings_npz(cache_path, sample_ids=test_sids)
+            try:
+                eval_emb, _, _ = self.load_embeddings_npz(cache_path, sample_ids=test_sids)
+            except (KeyError, FileNotFoundError):
+                # Cache exists but does not cover these sample_ids (e.g. local
+                # benchmark samples vs an OpenSDID cache). Degrade gracefully:
+                # fall through to the unavailable / live-extraction branches.
+                eval_emb = None
         if eval_emb is None:
             if not self.allow_model_load:
                 return {
@@ -488,8 +494,11 @@ class FrozenCLIPProbe:
             if tr_emb is None and train_records is not None:
                 tr_sids = [r.sample_id for r in train_records]
                 if cache_path is not None and Path(cache_path).exists():
-                    tr_emb, _, _ = self.load_embeddings_npz(cache_path, sample_ids=tr_sids)
-                elif self.allow_model_load:
+                    try:
+                        tr_emb, _, _ = self.load_embeddings_npz(cache_path, sample_ids=tr_sids)
+                    except (KeyError, FileNotFoundError):
+                        tr_emb = None
+                if tr_emb is None and self.allow_model_load:
                     tr_emb = self.extract_embeddings(train_records)
             if tr_emb is not None and train_records is not None:
                 self.fit(tr_emb, [r.label for r in train_records])

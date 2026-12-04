@@ -1,0 +1,30 @@
+{
+  "source": "train_and_ablate",
+  "seed": 42,
+  "patch_size": 8,
+  "model_type": "mlp",
+  "training_device": "cuda (NVIDIA GeForce RTX 4070 Laptop GPU)",
+  "scorer_backend": "pytorch_cuda_mlp",
+  "gpu_name": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "gpu_vram_gb": 7.99560546875,
+  "tau": 0.35,
+  "pooling_method": "hybrid_mean_topk",
+  "topk_alpha": 0.25,
+  "blur_ksize": 3,
+  "mean_weight": 0.5,
+  "min_component_area": 32,
+  "channels": [
+    "c1_npr",
+    "c2_frequency",
+    "c3_noise"
+  ],
+  "active_channels": [
+    "c1",
+    "c2",
+    "c3"
+  ],
+  "pipeline_mode": "LENS CPU (C1+C2+C3)",
+  "n_features": 93,
+  "c4_cache_used": false,
+  "c5_cache_used": false
+}
