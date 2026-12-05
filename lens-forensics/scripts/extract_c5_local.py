@@ -30,10 +30,23 @@ from lens.stage1_c5_dino import (
     load_cached_c5_features,
     save_c5_features_npz,
 )
-from lens import prepare_image_no_resample
+from lens import load_rgb_image, prepare_image_no_resample
 from scripts.train_and_ablate import _load_records_from_manifest
 
 FEATURES_DIR = PROJECT_ROOT / "data" / "features"
+PARTS_DIR = FEATURES_DIR / "c5_parts"
+
+
+def load_image_with_retry(rec, attempts: int = 4):
+    """Load a record image with retries (Google Drive File Stream can drop reads transiently)."""
+    last_exc = None
+    for attempt in range(attempts):
+        try:
+            return prepare_image_no_resample(load_rgb_image(rec.load_image()), target_size=512, patch_size=8)[0]
+        except OSError as exc:  # includes DriveFS [Errno 22] Invalid argument
+            last_exc = exc
+            time.sleep(1.5 * (attempt + 1))
+    raise RuntimeError(f"Failed to load {rec.sample_id} after {attempts} attempts: {last_exc}")
 
 
 def main() -> int:
@@ -66,39 +79,62 @@ def main() -> int:
             f"DINOv2 reference stats not found at {ref_stats_path}; they must be fitted on the "
             "train-authentic split before patch Mahalanobis features can be computed."
         )
-    extractor = DINOv2PatchControl(device="cuda", ref_stats=ref_stats_path).load_model()
-    print(f"[C5] DINOv2 loaded | ref stats: {ref_stats_path.name} | samples: {len(records)}")
 
-    feats, sids, grids = [], [], []
+    # Resume: collect sample_ids already extracted in prior part files.
+    PARTS_DIR.mkdir(parents=True, exist_ok=True)
+    done_sids: dict = {}
+    for part in sorted(PARTS_DIR.glob("c5_part_*.npz")):
+        with np.load(part, allow_pickle=False) as z:
+            for sid, arr, gs in zip(
+                z["sample_ids"].tolist(), z["features"], z["grid_shapes"].tolist()
+            ):
+                done_sids[str(sid)] = (np.asarray(arr, dtype=np.float32), tuple(int(g) for g in gs))
+    if done_sids:
+        print(f"[C5] Resuming: {len(done_sids)} samples already extracted in parts.")
+
+    pending = [r for r in records if r.sample_id not in done_sids]
+    if not pending:
+        print("[C5] All samples already extracted in parts; merging only.")
+    extractor = DINOv2PatchControl(device="cuda", ref_stats=ref_stats_path).load_model()
+    print(f"[C5] DINOv2 loaded | ref stats: {ref_stats_path.name} | pending: {len(pending)}")
+
     t0 = time.perf_counter()
-    for start in range(0, len(records), args.chunk_size):
-        chunk = records[start : start + args.chunk_size]
-        prep = [
-            prepare_image_no_resample(rec.load_image(), target_size=512, patch_size=8)[0]
-            for rec in chunk
-        ]
+    extracted_this_run = 0
+    for start in range(0, len(pending), args.chunk_size):
+        chunk = pending[start : start + args.chunk_size]
+        prep = [load_image_with_retry(rec) for rec in chunk]
         outs = extractor.extract_batch(prep, patch_size=8, batch_size=args.batch_size)
+        part_feats, part_sids, part_grids = [], [], []
         for rec, res in zip(chunk, outs):
             if not res.get("available") or res.get("features") is None:
                 raise RuntimeError(f"C5 extraction unavailable for {rec.sample_id}: {res.get('reason')}")
             if not np.all(np.isfinite(res["features"])):
                 raise RuntimeError(f"Non-finite C5 features for {rec.sample_id}")
-            feats.append(np.asarray(res["features"], dtype=np.float32))
-            sids.append(rec.sample_id)
-            grids.append(tuple(int(g) for g in res["grid_shape"]))
-        del prep, outs
+            part_feats.append(np.asarray(res["features"], dtype=np.float32))
+            part_sids.append(rec.sample_id)
+            part_grids.append(tuple(int(g) for g in res["grid_shape"]))
+        # Persist each chunk immediately so a Drive/OS hiccup never loses GPU work.
+        part_idx = (start // args.chunk_size) + len(done_sids) // max(args.chunk_size, 1) + 1
+        np.savez_compressed(
+            PARTS_DIR / f"c5_part_{part_idx:05d}.npz",
+            sample_ids=np.asarray(part_sids, dtype=str),
+            features=np.stack(part_feats).astype(np.float32),
+            grid_shapes=np.asarray(part_grids, dtype=np.int32),
+        )
+        done_sids.update({sid: (f, g) for sid, f, g in zip(part_sids, part_feats, part_grids)})
+        del prep, outs, part_feats
         gc.collect()
-        if np.__version__ and True:
-            try:
-                import torch
+        extracted_this_run += len(chunk)
+        rate = extracted_this_run / max(time.perf_counter() - t0, 1e-6)
+        print(f"[C5] {len(done_sids)}/{len(records)} total ({rate:.1f} img/s this run)", flush=True)
 
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
-            except Exception:
-                pass
-        done = min(start + args.chunk_size, len(records))
-        rate = done / max(time.perf_counter() - t0, 1e-6)
-        print(f"[C5] {done}/{len(records)} ({rate:.1f} img/s)", flush=True)
+    # Merge parts in manifest order.
+    feats, sids, grids = [], [], []
+    for rec in records:
+        f, g = done_sids[rec.sample_id]
+        feats.append(f)
+        sids.append(rec.sample_id)
+        grids.append(g)
 
     save_c5_features_npz(
         output_path=out_path,

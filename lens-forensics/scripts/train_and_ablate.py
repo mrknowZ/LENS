@@ -2409,6 +2409,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         description="Run multi-seed LENS training, ablations, baselines, and robustness evaluation."
     )
     parser.add_argument("--config", type=Path, default=None, help="Path to YAML config (defaults to configs/default.yaml).")
+    parser.add_argument("--manifest", type=Path, default=None, help="Dataset manifest JSON (records loaded directly, e.g. the OpenSDID cache manifest).")
+    parser.add_argument(
+        "--path-prefix",
+        default="",
+        help="With --manifest: replace the leading /content/drive/MyDrive with this local path (e.g. a Drive mirror directory).",
+    )
     parser.add_argument("--dataset-dir", type=Path, default=None, help="Directory with controlled/AutoSplice/CocoGlide data.")
     parser.add_argument("--features-dir", type=Path, default=None, help="Directory containing cached GPU .npz features.")
     parser.add_argument("--output-dir", type=Path, default=Path("outputs"), help="Directory for JSON, CSVs, and fitted models.")
