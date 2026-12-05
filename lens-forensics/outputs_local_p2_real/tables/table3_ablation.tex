@@ -1,0 +1,43 @@
+\begin{table}[t]
+\centering
+\caption{Component ablations (channels, boundary ring $r$, patch size $p$, scorer), E7 4-class triage, and E10 CPU latency.}
+\label{tab:table3_ablation}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccc}
+\toprule
+Group & Variant & Overall AUROC & $\le$5\% AUROC & Pixel F1 & Boundary F1 & Bal. Acc & Latency (ms) \\
+\midrule
+channel & C1 (NPR) & 0.680 & 0.655 & 0.446 & 0.462 & --- & 310.39 $\pm$ 259.98 \\
+channel & C2 (DCT+Haar) & 0.824 & 0.788 & 0.446 & 0.462 & --- & 310.39 $\pm$ 259.98 \\
+channel & C3 (SRM Noise) & 0.744 & 0.696 & 0.447 & 0.464 & --- & 310.39 $\pm$ 259.98 \\
+channel & C1+C2+C3 (LENS-CPU) & 0.813 & 0.768 & 0.448 & 0.464 & --- & 310.39 $\pm$ 259.98 \\
+channel & C1+C2+C3+C4 & 0.813 & 0.765 & 0.448 & 0.464 & --- & 310.39 $\pm$ 259.98 \\
+channel & C1+C2+C3+C4+C5 & 0.762 & 0.708 & 0.459 & 0.478 & --- & 310.39 $\pm$ 259.98 \\
+channel & C3+C4+C5 & 0.710 & 0.651 & 0.454 & 0.474 & --- & 310.39 $\pm$ 259.98 \\
+channel & C1+C3+C4+C5 & 0.714 & 0.661 & 0.454 & 0.475 & --- & 310.39 $\pm$ 259.98 \\
+boundary\_ring\_radius & r=0 & 0.716 & 0.659 & 0.454 & 0.474 & --- & 310.39 $\pm$ 259.98 \\
+boundary\_ring\_radius & r=4 & 0.712 & 0.659 & 0.453 & 0.473 & --- & 310.39 $\pm$ 259.98 \\
+boundary\_ring\_radius & r=8 & 0.714 & 0.661 & 0.454 & 0.475 & --- & 310.39 $\pm$ 259.98 \\
+boundary\_ring\_radius & r=16 & 0.703 & 0.641 & 0.453 & 0.473 & --- & 310.39 $\pm$ 259.98 \\
+patch\_size & p=4 & 0.770 & 0.736 & 0.447 & 0.463 & --- & 444.95 $\pm$ 258.99 \\
+patch\_size & p=8 & 0.714 & 0.661 & 0.454 & 0.475 & --- & 310.39 $\pm$ 259.98 \\
+patch\_size & p=16 & 0.815 & 0.746 & 0.455 & 0.474 & --- & 289.95 $\pm$ 217.42 \\
+scorer & lightgbm & 0.714 & 0.661 & 0.454 & 0.475 & --- & 30.68 $\pm$ 5.04 \\
+scorer & logreg & 0.688 & 0.639 & 0.442 & 0.462 & --- & 3.64 $\pm$ 1.30 \\
+scorer & mlp & 0.705 & 0.634 & 0.453 & 0.476 & --- & 6.77 $\pm$ 1.38 \\
+triage\_e7 & 4-Class Triage (With Sparsity) & --- & --- & --- & --- & 0.496 & --- \\
+triage\_e7 & 4-Class Triage (Global Score Only) & --- & --- & --- & --- & 0.497 & --- \\
+latency\_e10 & Stage0 & --- & --- & --- & --- & --- & 20.38 $\pm$ 7.69 \\
+latency\_e10 & C1 & --- & --- & --- & --- & --- & 66.37 $\pm$ 13.75 \\
+latency\_e10 & C2 & --- & --- & --- & --- & --- & 40.41 $\pm$ 6.62 \\
+latency\_e10 & C3 & --- & --- & --- & --- & --- & 82.03 $\pm$ 12.18 \\
+latency\_e10 & Stage0+C1+C2+C3 & --- & --- & --- & --- & --- & 209.19 $\pm$ 23.35 \\
+latency\_e10 & Stage2 & --- & --- & --- & --- & --- & 33.61 $\pm$ 3.10 \\
+latency\_e10 & Stage3 & --- & --- & --- & --- & --- & 0.63 $\pm$ 0.12 \\
+latency\_e10 & Stage4 & --- & --- & --- & --- & --- & 58.19 $\pm$ 8.66 \\
+latency\_e10 & Stage5 & --- & --- & --- & --- & --- & 49.32 $\pm$ 8.62 \\
+latency\_e10 & Full Pipeline (Stage0-5) & --- & --- & --- & --- & --- & 351.79 $\pm$ 24.93 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
