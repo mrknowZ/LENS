@@ -127,9 +127,50 @@ Trained L2-LogReg probes on the TRAIN split (480) → per-bin AUROC on TEST (159
 
 **Reading:** C4's flipped-mean *test* AUROC (0.598, training-free) does **not survive training** on the train split (0.546) — its train/test signal strength differs; and in fusion it is redundant with CLIP. The VAE cue's real value is **localization (Stage 4)**, which image-level AUROC cannot measure.
 
-### 5.4 Root-cause analysis of the p1 failure (why C1+C2+C3 scored below chance)
+### 5.5 FINAL full-scale real-data results (local RTX 4070, `outputs_local_p2_real/`, 2026-12-05)
 
-1. **C2 (JPEG blockiness) is anti-oriented on OpenSDID:** reals carry camera/JPEG microstructure; fakes' smooth SD regions *reduce* global JPEG-ness → a JPEG-ness detector ranks reals above fakes (C2 alone: 0.38). p2 dropped C2 — correct call.
+Complete p2 pipeline executed end-to-end on this machine: 800 OpenSDID records (manifest + local
+Drive mirror), channels **C1+C3+C4+C5**, hybrid_mean_topk α=0.25, LightGBM, grouped splits ×
+seeds [42, 123, 2026], bootstrap-1000 + DeLong/Holm. The main-pipeline result **reproduces the
+Colab p2 run** (0.714 vs 0.708 overall) across independent environments.
+
+**Table 1 — per-bin AUROC (final, local):**
+
+| Method | 1–2.5% | 2.5–5% | 5–10% | 10–20% | >20% | Overall |
+|---|---|---|---|---|---|---|
+| **LENS (C1+C3+C4+C5)** | 0.622 | 0.689 | 0.623 | 0.664 | 0.778 | **0.714** |
+| CLIP-Probe | 0.665 | 0.722 | 0.780 | 0.729 | 0.733 | **0.729** |
+| NPR | 0.574 | 0.558 | 0.595 | 0.524 | 0.605 | 0.582 |
+| AEROBLADE (proxy) | 0.489 | 0.438 | 0.528 | 0.580 | 0.635 | 0.571 |
+| TruFor (fallback) | 0.523 | 0.412 | 0.464 | 0.383 | 0.474 | 0.456 |
+
+**Table 2 — pooling (overall AUROC):** Mean 0.712 · **HybridMeanTopK(0.25) 0.714 (Δ +0.0025, the only positive)** · SmoothedTopK 0.702 · TopK(0.25) 0.701 · TopK(0.05) 0.696 · TopK(0.01) 0.682 · Max 0.642.
+
+**Table 3 — channel ablation (overall / small-area AUROC) — THE KEY SURPRISE:**
+
+| Channel set | Overall | Small-area |
+|---|---|---|
+| **C2 (DCT+Haar) ALONE** | **0.824** | **0.788** |
+| **C1+C2+C3 (LENS-CPU)** | **0.813** | **0.768** |
+| C1+C2+C3+C4 | 0.813 | 0.765 |
+| C1+C2+C3+C4+C5 | 0.762 | 0.708 |
+| C1+C3+C4+C5 (p2 main) | 0.714 | 0.661 |
+| C3+C4+C5 | 0.710 | 0.651 |
+| C1 (NPR) alone | 0.680 | 0.655 |
+| C3 (SRM) alone | 0.744 | 0.696 |
+
+**Findings that revise the earlier narrative:**
+1. **C2 is the strongest channel (0.824 overall / 0.788 small-area) — the p1 failure was an artifact of the small 180-record subset + un-oriented MLP + TopK(α=0.05), NOT of C2 itself.** Tree-based LightGBM learns the inverted patch-level cue direction automatically; the p1 MLP+TopK could not.
+2. **The best LENS configuration is the pure-CPU C1+C2+C3 (0.813/0.768)** — no GPU channels needed. Adding C4+C5 on top *degrades* fusion (0.762): the DINO/VAE cues dilute the strong C2 signal in this fusion.
+3. Dropping C2 (the p2 decision) was suboptimal; the p2 main result (0.714) is nonetheless exactly reproduced.
+4. **H1 (dilution):** TopK ≤ Mean everywhere; only HybridMeanTopK(0.25) marginally exceeds Mean (+0.0025) — best overall pooling, but no order-statistics *anti-dilution* effect.
+5. **H4 (triage):** NOT supported on the full real set — sparsity vs global triage ≈ 0.496 vs 0.497 balanced accuracy (chance). The strong synthetic-benchmark triage result (0.940 vs 0.502) does not transfer to OpenSDID's class mix.
+
+**Recommended final configuration:** `LENS-CPU (C1+C2+C3) + LightGBM + HybridMeanTopK(α=0.25)` — 0.81 overall / 0.77 small-area, CPU-only, <200 ms, no GPU dependency at inference.
+
+### 5.4 Root-cause analysis of the p1 failure (why C1+C2+C3+MLP+TopK scored below chance)
+
+1. **C2 (JPEG blockiness) is anti-oriented *for naive pooling* on OpenSDID:** reals carry camera/JPEG microstructure; fakes' smooth SD regions *reduce* global JPEG-ness → the raw pooled C2 statistic ranks reals above fakes (training-free C2: 0.38). p2 dropped C2 based on this — but §5.5 shows a trained tree-based scorer exploits the inverted cue direction, making C2 the strongest channel at full scale. Dropping C2 was understandable but suboptimal.
 2. **TopK amplifies false-positive texture:** with weak cues, the top-α patch scores of *authentic* photos (textured regions) exceed those of fakes (smooth edits) → AUROC 0.18–0.31. Mean dilutes this to ≈chance (0.46). This is **not** "evidence dilution" — it is noise amplification by order statistics when the underlying cue is weak.
 3. **Mask-inversion hypothesis tested and RULED OUT with real data** (`outputs_local/mask_convention_report.json`, 58 partial fakes, images streamed from the mounted Drive):
    - Mask convention **correct** (mask = edited region): C4 VAE-LPIPS inside 0.05854 vs outside 0.05857 (P(inside<outside)=0.52); C3 SRM variance inside 0.00105 vs outside 0.00121 (edits are *smoother*, consistent with SD inpainting inside the mask); manifest partial-fake ratios are small (0.035–0.30).

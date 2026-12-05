@@ -1,0 +1,32 @@
+{
+  "source": "train_and_ablate",
+  "seed": 42,
+  "patch_size": 8,
+  "model_type": "lightgbm",
+  "training_device": "cpu",
+  "scorer_backend": "lightgbm",
+  "gpu_name": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "gpu_vram_gb": 7.99560546875,
+  "tau": 0.35,
+  "pooling_method": "hybrid_mean_topk",
+  "topk_alpha": 0.25,
+  "blur_ksize": 3,
+  "mean_weight": 0.5,
+  "min_component_area": 32,
+  "channels": [
+    "c1_npr",
+    "c3_noise",
+    "c4_vae",
+    "c5_dino"
+  ],
+  "active_channels": [
+    "c1",
+    "c3",
+    "c4",
+    "c5"
+  ],
+  "pipeline_mode": "LENS GPU (C1+C3+C4+C5)",
+  "n_features": 70,
+  "c4_cache_used": true,
+  "c5_cache_used": true
+}
