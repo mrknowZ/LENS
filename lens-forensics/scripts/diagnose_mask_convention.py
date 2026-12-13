@@ -22,7 +22,7 @@ Answers two questions that the cached-only diagnostics cannot:
    best feature per channel together with its orientation sign. A channel whose
    best patch-AUC is ~0.5 contributes only noise to a 93-feature fusion.
 
-Outputs a printed table and JSON at outputs_local/mask_convention_report.json.
+Outputs a printed table and JSON at outputs/diagnostics/mask_convention_report.json.
 """
 
 from __future__ import annotations
@@ -275,8 +275,8 @@ def main() -> int:
             "all_feature_aucs": [float(a) for a in aucs],
         }
 
-    out_dir = PROJECT_ROOT / "outputs_local"
-    out_dir.mkdir(exist_ok=True)
+    out_dir = PROJECT_ROOT / "outputs/diagnostics"
+    out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "mask_convention_report.json"
     out_path.write_text(json.dumps({"mask_convention": report_exp1, "patch_separability": report_exp2}, indent=2))
     print(f"\nsaved -> {out_path}")

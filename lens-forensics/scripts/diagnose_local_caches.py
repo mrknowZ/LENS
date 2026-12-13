@@ -142,8 +142,8 @@ def main() -> int:
             clip_scores = clf.decision_function(scaler.transform(emb[te_rows]))
             evaluate_scores("CLIP-Probe (LogReg retrain)", clip_scores, labels, bins, split, results)
 
-    out_path = Path("outputs_local") / "cache_diagnostics.json"
-    out_path.parent.mkdir(exist_ok=True)
+    out_path = Path("outputs/diagnostics") / "cache_diagnostics.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(results, indent=2))
     print(f"\nsaved -> {out_path}")
     return 0

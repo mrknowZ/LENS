@@ -14,3 +14,8 @@ lens-forensics/data/features/*.npz
 
 # Colab handoff zip
 lens-forensics-colab.zip
+
+# Temporary test folders and local graph caches
+lens-forensics/tmp*/
+lens-forensics/graphify-out/cache/
+lens-forensics/graphify-out/.*

@@ -31,6 +31,10 @@ from app import (
     strip_internal_arrays,
 )
 from lens import load_config, load_rgb_image
+from lens.stage0_covariates import extract_stage0_covariates
+from lens.stage1_c2_frequency import extract_c2_frequency
+from lens.stage2_patch_scorer import PatchScorer
+from lens.stage3_pooling import make_pooler
 from lens.stage5_calibration import TRIAGE_CLASSES
 
 
@@ -137,6 +141,63 @@ def _plot_triage_bars(triage_probs: Dict[str, float]) -> plt.Figure:
     return fig
 
 
+def frequency_screen(folder: Path) -> None:
+    metrics = json.loads((folder / "metrics.json").read_text())
+    evaluation = json.loads((folder / "evaluation.json").read_text())
+    threshold = evaluation["C2"]["threshold"]
+    st.caption("Native-resolution frequency detector · OpenSDID SD1.5 · Image-level screening")
+    left, middle, right = st.columns(3)
+    left.metric("Test AUROC", f"{metrics['test_all']['C2']['auc']:.3f}")
+    middle.metric("Small-edit AUROC (≤5%)", f"{metrics['test_small']['C2']['auc']:.3f}")
+    right.metric("Test accuracy", f"{evaluation['C2']['accuracy']:.2%}")
+    with np.load(folder / "scores.npz") as data:
+        test = data["splits"] == "test"
+        real = test & (data["labels"] == 0)
+        small = test & (data["labels"] == 1) & (data["areas"] <= .05)
+        flagged = data["C2"] >= threshold
+        st.caption(f"At the validation threshold, the detector flagged {sum(flagged & small)} of "
+                   f"{sum(small)} small edits and {sum(flagged & real)} of {sum(real)} authentic images.")
+    upload = st.file_uploader("Choose an image", type=["png", "jpg", "jpeg", "webp", "bmp", "tiff"])
+    examples = {"Select a test example": None}
+    manifest = PROJECT_ROOT / "data/expanded/manifest.json"
+    if manifest.exists():
+        for row in json.loads(manifest.read_text()):
+            if row["split"] != "test" or "shard" not in row:
+                continue
+            if row["triage_class"] == "AI-Edited" and row["mask_area_ratio"] > .05:
+                continue
+            examples.setdefault(row["triage_class"], row)
+            if len(examples) == 4:
+                break
+    choice = st.selectbox("Or check a held-out example", list(examples))
+    example = examples[choice]
+    if upload is None and example is None:
+        return
+    try:
+        source = upload if upload is not None else PROJECT_ROOT / example["image_path"]
+        with Image.open(source) as image:
+            rgb = load_rgb_image(image)
+    except OSError:
+        st.error("Could not open the image. Choose another file.")
+        return
+    quality = extract_stage0_covariates(rgb)
+    features = extract_c2_frequency(rgb, patch_size=8, jpeg_qf=quality.jpeg_qf)
+    scorer = PatchScorer.load(folder / "c2.pkl")
+    patch_map = scorer.predict_patch_map(features["features"], features["grid_shape"])
+    pooling = metrics["pooling"]
+    pooler = make_pooler(method=pooling["method"], alpha=pooling["topk_alpha"],
+                         blur_ksize=pooling["blur_ksize"], mean_weight=pooling["mean_weight"])
+    score = pooler.pool(patch_map, patch_size=8)
+    preview, result = st.columns(2)
+    preview.image(rgb, width="stretch")
+    result.subheader("AI manipulation flagged" if score >= threshold else "Below detection threshold")
+    result.metric("Detection score", f"{score:.5f}")
+    result.caption(f"Validation threshold {threshold:.5f}. The score is not a calibrated probability.")
+    if upload is None:
+        result.write(f"Reference label · {choice}")
+        result.caption(f"{example['sample_id']} · Mask area {example['mask_area_ratio']:.2%}")
+
+
 def main() -> None:
     st.set_page_config(
         page_title="LENS-Forensics Screening Workbench",
@@ -145,6 +206,12 @@ def main() -> None:
     )
 
     st.title("LENS-Forensics: Small-Area AI Edit Screening Workbench")
+    expanded = PROJECT_ROOT / "outputs/expanded"
+    if all((expanded / file).exists() for file in ("c2.pkl", "metrics.json", "evaluation.json", "scores.npz")):
+        view = st.sidebar.radio("Analysis", ["Frequency detector", "Localization workbench"])
+        if view == "Frequency detector":
+            frequency_screen(expanded)
+            return
     st.caption(
         "Localized Evidence for Small-Area AI Edits (<=5% edit regime) — "
         "Zero 224x224 downsampling, Top-k anti-dilution pooling, RGB-guided localization, "

@@ -10,7 +10,7 @@ Purpose: test H3 (cue complementarity) with REAL OpenSDID features on this machi
 without raw images. Complements scripts/diagnose_local_caches.py (training-free view).
 
 Usage:  python -m scripts.train_cached_fusion_probe
-Output: outputs_local/cached_fusion_probe.json + printed table.
+Output: outputs/diagnostics/cached_fusion_probe.json + printed table.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
 FEATURES_DIR = Path("data") / "features"
-OUT_DIR = Path("outputs_local")
+OUT_DIR = Path("outputs/diagnostics")
 BINS = ["1-2.5%", "2.5-5%", "5-10%", "10-20%", ">20%", "Overall"]
 
 
@@ -83,9 +83,9 @@ def main() -> int:
         for b in BINS:
             print("  %8s: %s" % (b, "%.3f" % table[b] if table[b] is not None else "n/a"))
 
-    OUT_DIR.mkdir(exist_ok=True)
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUT_DIR / "cached_fusion_probe.json").write_text(json.dumps(results, indent=2))
-    print("\nsaved -> outputs_local/cached_fusion_probe.json")
+    print("\nsaved -> outputs/diagnostics/cached_fusion_probe.json")
     return 0
 
 
