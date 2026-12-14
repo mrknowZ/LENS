@@ -1,4 +1,22 @@
-# LENS: Localized Evidence for Small-Area AI Edits
+# 🔬 LENS: Localized Evidence for Small-Area AI Edits
+
+The step-by-step LENS and MaskCLIP comparison runs with `start-demo.cmd` at
+`http://127.0.0.1:8520`. See the [research status and evaluation guide](docs/research/project-status-and-evaluation.md)
+for baselines, related papers, camera-photo interpretation and current limitations.
+
+## Present the demo
+
+Double-click `start-demo.cmd` and open http://127.0.0.1:8520.
+Upload an image, drop it onto the input area, or copy image pixels and press Ctrl+V.
+Click **Compare both models** to run LENS fusion and the official MaskCLIP model
+on the same upload. The first request loads both models. The page compares model
+inputs, actual extracted features, diagnostic maps, scores and decisions. It uses
+separate thresholds from the same 161-image clean calibration set, matching the
+primary presentation comparison. LENS uses 0.623007 and MaskCLIP uses 0.727369.
+Scores have different scales and are screening evidence. Both maps have
+unvalidated localization accuracy. CUDA and the existing local MaskCLIP checkpoint
+are required. No new downloads are made during upload. Half-precision LENS GPU
+results can vary slightly with batch size.
 
 ## Diagrams and research draft
 

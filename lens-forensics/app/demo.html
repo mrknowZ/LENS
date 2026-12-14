@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LENS and MaskCLIP · Image comparison</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f5;color:#193243;font:16px system-ui,sans-serif}
+main{max-width:1250px;margin:auto;padding:30px 24px}header{display:flex;justify-content:space-between;align-items:center}.brand{font-weight:850;letter-spacing:.13em;color:#216a88}.badge{background:#dde8ed;border-radius:20px;padding:8px 13px;font-size:13px}
+h1{font-size:clamp(30px,5vw,48px);line-height:1.13;margin-bottom:14px;max-width:850px}h2{font-size:23px}h3{font-size:19px}p{line-height:1.6;color:#526774}.small,figcaption{font-size:14px;line-height:1.55}.card,.model{background:white;border:1px solid #d5e0e5;border-radius:16px;padding:24px;margin-top:20px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.grid>*{min-width:0}.grid .model{margin-top:0}.lens{border-top:4px solid #277da1}.maskclip{border-top:4px solid #d99129}
+#drop{border:2px dashed #89abb9;border-radius:12px;padding:22px;text-align:center}input{max-width:100%;margin:16px 0}button{background:#216a88;color:white;border:0;border-radius:9px;padding:13px 20px;font:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
+img{max-width:100%;object-fit:contain;border-radius:7px;background:#f3f6f8}#preview{max-height:250px}figure{margin:0}figure img{width:100%;height:245px}figcaption{color:#526774;margin-top:8px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair figure img{height:190px}.notice{background:#fff3dc;padding:14px;border-radius:9px}.status{min-height:24px}.decision{font-size:21px;font-weight:750}.score{font-size:32px;font-weight:800;color:#193243}.pill{display:inline-block;padding:6px 10px;border-radius:7px;background:#e7f0f4;font-size:13px}.review{background:#fff0cf}.step{font-size:13px;text-transform:uppercase;letter-spacing:.08em;font-weight:750;color:#216a88}
+details{margin-top:14px}summary{cursor:pointer;color:#216a88}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:9px;border-bottom:1px solid #dce5e9;text-align:left}.scroll{max-height:260px;overflow:auto}code{overflow-wrap:anywhere;font-size:12px}svg{width:100%;height:100px;background:#f2f6f8}progress{width:100%;accent-color:#216a88}a{color:#216a88}.empty{color:#526774}
+@media(max-width:760px){main{padding:22px 14px}.grid,.pair{grid-template-columns:1fr}.card,.model{padding:18px}figure img{height:220px}.badge{font-size:11px}.score{font-size:27px}}
+</style>
+<main>
+<header><span class="brand">LENS × MaskCLIP</span><span class="badge">Dataset research · comparison demo</span></header>
+<h1>One photograph.<br>Two views of the evidence.</h1>
+<p>Upload, drop or paste an image. Compare preprocessing, extracted features, diagnostic maps and the final decision from LENS and the official MaskCLIP model.</p>
+<section class="card">
+<div class="grid"><div id="drop" tabindex="0" aria-label="Paste or drop an image"><strong>Drop an image or press Ctrl+V</strong><br><input id="file" type="file" accept="image/*" aria-label="Choose image"><p class="small">PNG, JPEG, WebP or BMP · up to 20 MB</p></div>
+<div><img id="preview" hidden alt="Your selected photograph"><p id="filename"></p><button id="run" disabled>Compare both models</button><p id="status" class="status" role="status" aria-live="polite">Choose an image to begin.</p><progress id="progress" hidden aria-label="Both models are processing"></progress></div></div>
+<p class="notice small">A model can flag an original photograph or miss an edit. Scores are not calibrated authenticity probabilities. Both models were evaluated on an SD1.5 dataset subset.</p>
+</section>
+<div id="result" aria-live="polite"><p class="empty">Your comparison will appear here. The first request loads both models onto the GPU.</p></div>
+<div id="steps" hidden></div>
+<section class="card"><h2>Results behind this demonstration</h2>
+<p class="small">Primary comparison on 159 official-test-origin images, including 28 small edits and 48 genuine negatives. Thresholds target at most 5% false positives on the same 161 clean validation images.</p>
+<table><tr><th>Model</th><th>Overall AUROC</th><th>Small edits detected</th><th>False alarms</th></tr><tr><td>LENS</td><td>0.896</td><td>4/28</td><td>3/48</td></tr><tr><td>MaskCLIP</td><td>0.980</td><td>22/28</td><td>2/48</td></tr></table>
+<p class="small">Exploratory comparison with different training budgets. The other 591 local test images originate in MaskCLIP's training-data source and are excluded from this primary table. Small edits here cover 1–5% of image area. Diagnostic maps have no validated localization accuracy in this experiment.</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let selected=null,previewURL=null,busy=false;
+const number=(v,digits=3)=>Number(v).toFixed(digits);
+const escapeText=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function select(file){
+ if(busy||!file)return;
+ if(!file.type.startsWith('image/')){$('status').textContent='Choose an image file.';return}
+ if(file.size>20*1024*1024){$('status').textContent='Choose an image smaller than 20 MB.';return}
+ selected=file;if(previewURL)URL.revokeObjectURL(previewURL);previewURL=URL.createObjectURL(file);
+ $('preview').src=previewURL;$('preview').hidden=false;$('filename').textContent=file.name||'Pasted image';
+ $('run').disabled=false;$('steps').hidden=true;$('result').innerHTML='<p class="empty">Ready to compare this photograph.</p>';$('status').textContent='Ready to compare.';
+}
+$('file').onchange=e=>select(e.target.files[0]);
+document.addEventListener('paste',e=>{const item=[...e.clipboardData.items].find(i=>i.type.startsWith('image/'));if(item){e.preventDefault();select(item.getAsFile())}});
+$('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();select(e.dataTransfer.files[0])};
+function previewImage(src,caption){if(!src.startsWith('data:image/png;base64,'))throw Error('Invalid preview data.');return '<figure><img src="'+src+'" alt="'+escapeText(caption)+'"><figcaption>'+escapeText(caption)+'</figcaption></figure>'}
+function embeddingChart(values){const max=Math.max(...values.map(Math.abs),1e-9);return '<svg viewBox="0 0 640 100" role="img" aria-label="First embedding values, centered at zero">'+values.map((v,i)=>'<rect x="'+(i*20+2)+'" y="'+(v>=0?50-45*v/max:50)+'" width="15" height="'+(45*Math.abs(v)/max)+'" fill="'+(v>=0?'#277da1':'#d99129')+'"/>').join('')+'<path d="M0 50H640" stroke="#819396"/></svg>'}
+function vectorView(v){return '<p>'+v.dimensions+' values · vector norm '+number(v.norm)+'</p>'+embeddingChart(v.preview)+'<details><summary>First '+v.preview.length+' actual feature values</summary><code>'+v.preview.map(x=>number(x,4)).join(', ')+'</code></details>'}
+function timingView(d){return '<details><summary>Processing times and device</summary><p>'+escapeText(d.device)+'</p><table>'+Object.entries(d.explain.timings).map(([name,v])=>'<tr><td>'+escapeText(name)+'</td><td>'+number(v,1)+' ms</td></tr>').join('')+'</table></details>'}
+function modelPanel(kind,title,body){return '<article class="model '+kind+'"><h3>'+title+'</h3>'+body+'</article>'}
+function stage(title,left,right){return '<section class="card"><div class="step">'+title+'</div><div class="grid">'+modelPanel('lens','LENS',left)+modelPanel('maskclip','MaskCLIP',right)+'</div></section>'}
+function resultPanel(name,d,kind){return modelPanel(kind,name,'<span class="pill '+(d.flagged?'review':'')+'">'+(d.flagged?'Review recommended':'Below threshold')+'</span><p><span class="score">'+number(d.score,4)+'</span><br>Model score · threshold '+number(d.threshold,4)+'</p><p class="small">'+(d.flagged?'The score exceeds this model’s validation-selected threshold.':'The score is below this model’s validation-selected threshold.')+'</p>')}
+function renderSteps(d){
+ const l=d.LENS,m=d.MaskCLIP,e=l.explain,f=m.explain;
+ if(!e||!f)throw Error('Restart the server to load the comparison interface.');
+ $('result').innerHTML='<section class="card"><h2>Same image · two decisions</h2><div class="grid">'+resultPanel('LENS',l,'lens')+resultPanel('MaskCLIP',m,'maskclip')+'</div><p>'+escapeText(d.policy.description)+' '+d.policy.calibration_n+' validation images · target at most '+Math.round(d.policy.target_fpr*100)+'% false positives.</p><p class="small">Scores have different scales. A larger number does not mean a model is more accurate. Below threshold does not establish authenticity.</p></section>';
+ let html=stage('1 · Prepare the model inputs',
+  previewImage(e.images.encoder_input,'224 × 224 padded input for CLIP and DINOv2')+'<p>C2 keeps native detail. The visual encoders preserve aspect ratio using padding.</p>',
+  '<div class="pair">'+previewImage(f.images.resized_input,'512 × 512 resized input')+previewImage(f.images.encoder_input,'224 × 224 CLIP input from the resized image')+'</div><p>MaskCLIP uses its published resize and normalization pipeline.</p>');
+ html+=stage('2 · Extract features',
+  '<p>'+e.c2.patch_count+' patches · '+e.c2.patch_size+' × '+e.c2.patch_size+' pixels · '+e.c2.feature_count+' DCT/Haar features per patch.</p><details><summary>Actual frequency feature averages</summary><div class="scroll"><table><tr><th>Feature</th><th>Mean</th></tr>'+e.c2.feature_names.map((name,i)=>'<tr><td>'+escapeText(name)+'</td><td>'+Number(e.c2.feature_means[i]).toPrecision(5)+'</td></tr>').join('')+'</table></div></details>'+Object.entries(e.encoders).map(([name,v])=>'<h3>'+name+'</h3>'+vectorView(v)).join(''),
+  '<p>Selected CLIP layer features feed a trained attention aggregator. Its projected image embedding is compared with learned real/fake text features.</p><details><summary>Selected layer feature norms</summary><table><tr><th>Layer, zero based</th><th>Vector norm</th></tr>'+f.cls.layers.map((layer,i)=>'<tr><td>'+layer+'</td><td>'+number(f.cls.norms[i])+'</td></tr>').join('')+'</table><p class="small">Each layer has '+f.cls.dimensions+' values. Norms describe feature magnitude and do not measure importance.</p></details><h3>Aggregated image embedding</h3>'+vectorView(f.embedding));
+ html+='<p class="small">Embedding bars show actual feature values. They do not identify edited pixels.</p>';
+ html+=stage('3 · Inspect diagnostic maps',
+  '<div class="pair">'+previewImage(e.images.c2_heatmap,'C2 patch scores · dark violet 0 → yellow 1')+previewImage(e.images.c2_overlay,'C2 overlay on native patch-aligned input')+'</div><p class="notice small">'+escapeText(e.note)+'</p>',
+  '<div class="pair">'+previewImage(f.images.mask_heatmap,'Mask decoder output · dark violet 0 → yellow 1')+previewImage(f.images.mask_overlay,'Mask output over the resized 512 × 512 input')+'</div><p class="notice small">'+escapeText(f.note)+'</p><p class="small">The image-level score comes from MaskCLIP’s classification head. The displayed mask is a separate output.</p>');
+ html+=stage('4 · Form the decision',
+  '<table><tr><th>Branch</th><th>Score</th><th>Weight</th><th>Contribution</th></tr>'+Object.entries(l.components).map(([name,v])=>'<tr><td>'+name+'</td><td>'+number(v)+'</td><td>'+Math.round(e.weights[name]*100)+'%</td><td>'+number(v*e.weights[name])+'</td></tr>').join('')+'</table><p>Weighted fusion score '+number(l.score,4)+' is compared with threshold '+number(l.threshold,4)+'.</p>'+timingView(l),
+  '<table><tr><th>Text class</th><th>Similarity logit</th><th>Softmax output</th></tr>'+Object.entries(f.classes).map(([name,v])=>'<tr><td>'+escapeText(name)+'</td><td>'+number(v.logit,4)+'</td><td>'+number(v.probability,4)+'</td></tr>').join('')+'</table><p>Fake-class score '+number(m.score,4)+' is compared with threshold '+number(m.threshold,4)+'. Softmax values are not calibrated authenticity probabilities.</p>'+timingView(m));
+ html+='<section class="card"><h2>Shared image record</h2><p>'+e.input.width+' × '+e.input.height+' pixels · '+escapeText(e.input.format)+' · EXIF '+(e.input.exif_present?'present':'absent')+'. Metadata presence does not prove authenticity.</p><details><summary>SHA-256 identifier used by both models</summary><code>'+escapeText(e.input.sha256)+'</code></details><p class="notice small">Use the scores as screening evidence. Original photographs can trigger flags, and AI edits can be missed. The diagnostic maps are not validated edit masks.</p></section>';
+ $('steps').innerHTML=html;$('steps').hidden=false;
+}
+$('run').onclick=async()=>{
+ if(!selected||busy)return;busy=true;$('run').disabled=true;$('file').disabled=true;$('steps').hidden=true;$('progress').hidden=false;
+ $('result').innerHTML='<p class="empty">Comparing both models…</p>';$('status').textContent='Loading models and extracting features. First use can take longer. The steps appear when processing finishes.';
+ try{const form=new FormData();form.append('file',selected,selected.name||'pasted.png');const response=await fetch('/analyze',{method:'POST',body:form});const d=await response.json();if(!response.ok)throw Error(d.detail||'Comparison failed.');renderSteps(d);$('status').textContent='Comparison complete. Scroll down to explore each step.'}
+ catch(e){$('status').textContent=e.message;$('result').innerHTML='<p class="empty">The comparison could not be completed.</p>'}
+ finally{busy=false;$('run').disabled=false;$('file').disabled=false;$('progress').hidden=true}
+};
+</script></html>
+
